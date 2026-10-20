@@ -217,6 +217,7 @@ export function InterviewProvider({ children }: { children: ReactNode }) {
         ) {
           return;
         }
+        previousResponseIdRef.current = "";
         const message = error instanceof Error ? error.message : "获取回答失败";
         setQaItems((current) =>
           current.map((item) =>

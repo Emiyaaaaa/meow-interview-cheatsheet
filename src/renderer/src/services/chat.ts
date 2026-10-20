@@ -185,10 +185,6 @@ async function streamResponse(
     );
 
     for await (const event of stream) {
-      if (event.type === "response.created") {
-        responseId = event.response.id;
-        continue;
-      }
       if (event.type === "response.output_text.delta") {
         content += event.delta;
         options.onDelta?.(content);

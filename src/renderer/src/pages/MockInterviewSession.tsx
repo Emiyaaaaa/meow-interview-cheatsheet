@@ -298,31 +298,36 @@ export function MockInterviewSessionPage() {
       userContent: string,
       options?: { attachResume?: boolean; signal?: AbortSignal },
     ) => {
-      const resumeFileId = resumeFileIdRef.current;
-      const { content, responseId } = await chat(
-        [
+      try {
+        const resumeFileId = resumeFileIdRef.current;
+        const { content, responseId } = await chat(
+          [
+            {
+              role: "system",
+              content: interviewerSystemPrompt(
+                directionRef.current,
+                Boolean(resumeFileId),
+              ),
+            },
+            { role: "user", content: userContent },
+          ],
           {
-            role: "system",
-            content: interviewerSystemPrompt(
-              directionRef.current,
-              Boolean(resumeFileId),
-            ),
+            fileId:
+              options?.attachResume && !previousResponseIdRef.current
+                ? resumeFileId || undefined
+                : undefined,
+            model: DEFAULT_CHAT_MODEL,
+            previousResponseId: previousResponseIdRef.current || undefined,
+            signal: options?.signal,
+            store: true,
           },
-          { role: "user", content: userContent },
-        ],
-        {
-          fileId:
-            options?.attachResume && !previousResponseIdRef.current
-              ? resumeFileId || undefined
-              : undefined,
-          model: DEFAULT_CHAT_MODEL,
-          previousResponseId: previousResponseIdRef.current || undefined,
-          signal: options?.signal,
-          store: true,
-        },
-      );
-      if (responseId) previousResponseIdRef.current = responseId;
-      return content;
+        );
+        if (responseId) previousResponseIdRef.current = responseId;
+        return content;
+      } catch (error) {
+        if (!isChatAbortError(error)) previousResponseIdRef.current = "";
+        throw error;
+      }
     },
     [],
   );
