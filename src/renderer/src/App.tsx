@@ -3,7 +3,6 @@ import { AuthProvider } from "./context/AuthContext";
 import { InterviewProvider, useInterview } from "./context/InterviewContext";
 import { isMockInterviewWindow } from "./mockInterviewWindow";
 import { isOverlayWindow } from "./overlayWindow";
-import { BindPhoneModal } from "./components/BindPhoneModal";
 import { HomePage } from "./pages/Home";
 import { InterviewPage, OverlayInterviewPage } from "./pages/Interview";
 import { MockInterviewSessionPage } from "./pages/MockInterviewSession";
@@ -18,7 +17,6 @@ export function App() {
       <AuthProvider>
         <Toast.Provider placement="top" />
         <MockInterviewSessionPage />
-        <BindPhoneModal />
       </AuthProvider>
     );
   }
@@ -38,7 +36,6 @@ function AppView() {
   return (
     <>
       {isStarted ? <InterviewPage /> : <HomePage />}
-      <BindPhoneModal />
     </>
   );
 }

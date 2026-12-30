@@ -18,15 +18,11 @@ import {
   useOverlayState,
 } from "@heroui/react";
 import { Sparkles } from "lucide-react";
-import { QRCodeSVG } from "qrcode.react";
 import { useAuth } from "../context/AuthContext";
 import {
   applyRefund,
   claimTrial,
-  createEpayOrder,
-  fetchOrder,
   fetchOrders,
-  fetchPaymentChannel,
   fetchPurchaseQrcode,
   getCachedPlans,
   prefetchPlans,
@@ -88,12 +84,6 @@ function orderStatusColor(order: AccountOrder) {
   return "default" as const;
 }
 
-function sleep(ms: number) {
-  return new Promise((resolve) => {
-    window.setTimeout(resolve, ms);
-  });
-}
-
 function showErrorToast(title: string, description?: string) {
   toast(title, {
     description: description && description !== title ? description : undefined,
@@ -107,7 +97,7 @@ function errorMessage(error: unknown, fallback: string) {
 }
 
 export function RechargePage() {
-  const { user, setUser, refreshUser, requestPhoneBind } = useAuth();
+  const { user, setUser, refreshUser } = useAuth();
   const [plans, setPlans] = useState<RechargePlan[]>(
     () => getCachedPlans() ?? [],
   );
@@ -121,24 +111,10 @@ export function RechargePage() {
   const [refundSubmitting, setRefundSubmitting] = useState(false);
   const [activationCode, setActivationCode] = useState("");
   const [redeeming, setRedeeming] = useState(false);
-  const [epayQr, setEpayQr] = useState<string | null>(null);
-  const [epayPlanTitle, setEpayPlanTitle] = useState("");
-  const [epayAmountFen, setEpayAmountFen] = useState<number | null>(null);
   const historyModal = useOverlayState();
   const refundModal = useOverlayState();
   const purchaseModal = useOverlayState();
-  const pollTokenRef = useRef(0);
-  const activeRef = useRef(true);
   const purchaseLockRef = useRef(false);
-  const purchaseGenRef = useRef(0);
-
-  useEffect(() => {
-    activeRef.current = true;
-    return () => {
-      activeRef.current = false;
-      pollTokenRef.current += 1;
-    };
-  }, []);
 
   const historyOrders = orders.filter((order) =>
     HISTORY_STATUSES.has(order.status),
@@ -274,59 +250,6 @@ export function RechargePage() {
     }
   }
 
-  function clearEpaySession() {
-    setEpayQr(null);
-    setEpayPlanTitle("");
-    setEpayAmountFen(null);
-  }
-
-  function cancelEpay() {
-    pollTokenRef.current += 1;
-    purchaseGenRef.current += 1;
-    purchaseLockRef.current = false;
-    clearEpaySession();
-    setPendingPlanId(null);
-  }
-
-  async function startEpay(plan: RechargePlan) {
-    const order = await createEpayOrder(plan.id);
-    if (!order.checkout_url) {
-      throw new Error("未获取到支付二维码");
-    }
-
-    const pollToken = pollTokenRef.current + 1;
-    pollTokenRef.current = pollToken;
-    setEpayQr(order.checkout_url);
-    setEpayPlanTitle(plan.title);
-    setEpayAmountFen(order.amount_total);
-
-    const startedAt = Date.now();
-    while (
-      activeRef.current &&
-      pollTokenRef.current === pollToken &&
-      Date.now() - startedAt < 15 * 60 * 1000
-    ) {
-      await sleep(2000);
-      if (!activeRef.current || pollTokenRef.current !== pollToken) return;
-      const latest = await fetchOrder(order.id);
-      if (!activeRef.current || pollTokenRef.current !== pollToken) return;
-      if (latest.status === "paid") {
-        await refreshUser();
-        clearEpaySession();
-        toast.success("支付成功", { description: "时长已到账" });
-        await reloadOrders();
-        return;
-      }
-      if (latest.status === "failed" || latest.status === "closed") {
-        clearEpaySession();
-        throw new Error("支付未完成");
-      }
-    }
-    if (pollTokenRef.current !== pollToken) return;
-    clearEpaySession();
-    throw new Error("等待支付超时，请稍后在订单中确认");
-  }
-
   async function handlePurchase(plan: RechargePlan) {
     if (purchaseLockRef.current) return;
     if (!user) {
@@ -334,42 +257,22 @@ export function RechargePage() {
       return;
     }
 
-    const gen = purchaseGenRef.current + 1;
-    purchaseGenRef.current = gen;
     purchaseLockRef.current = true;
     setPendingPlanId(plan.id);
     try {
       if (!plan.trial) {
-        if (!user.phone) {
-          const bound = await requestPhoneBind();
-          if (!bound) return;
-        }
-        if (user.wechat_bound === false) {
-          clearEpaySession();
-          await startEpay(plan);
-          return;
-        }
-        const channel = await fetchPaymentChannel();
-        if (channel !== "epay") {
-          void openPurchaseModal();
-          return;
-        }
-        clearEpaySession();
-        await startEpay(plan);
+        openPurchaseModal();
         return;
       }
 
       setUser(await claimTrial());
       toast.success("体验时长已到账");
     } catch (error) {
-      clearEpaySession();
       const fallback = plan.trial ? "领取失败" : "开通失败";
       showErrorToast(fallback, errorMessage(error, fallback));
     } finally {
-      if (purchaseGenRef.current === gen) {
-        purchaseLockRef.current = false;
-        setPendingPlanId(null);
-      }
+      purchaseLockRef.current = false;
+      setPendingPlanId(null);
     }
   }
 
@@ -491,43 +394,6 @@ export function RechargePage() {
           申请退款
         </button>
       </div>
-
-      <Modal.Backdrop
-        isOpen={epayQr != null}
-        onOpenChange={(open) => {
-          if (!open) cancelEpay();
-        }}
-      >
-        <Modal.Container size="sm">
-          <Modal.Dialog>
-            <Modal.CloseTrigger />
-            <Modal.Header>
-              <Modal.Heading>{epayPlanTitle || "微信支付"}</Modal.Heading>
-            </Modal.Header>
-            <Modal.Body className="flex flex-col items-center gap-4 text-center">
-              <div className="flex flex-col items-center gap-1">
-                <Description>付款金额</Description>
-                <p className="text-3xl font-semibold tracking-tight">
-                  {epayAmountFen == null ? "—" : formatAmount(epayAmountFen)}
-                </p>
-              </div>
-              <div className="rounded-md bg-white p-3">
-                {epayQr ? (
-                  <QRCodeSVG value={epayQr} size={200} level="M" includeMargin />
-                ) : null}
-              </div>
-              <Description className="text-center">
-                请使用微信扫一扫完成支付
-              </Description>
-            </Modal.Body>
-            <Modal.Footer>
-              <Button slot="close" variant="outline">
-                取消支付
-              </Button>
-            </Modal.Footer>
-          </Modal.Dialog>
-        </Modal.Container>
-      </Modal.Backdrop>
 
       <Modal.Backdrop
         isOpen={purchaseModal.isOpen}
@@ -699,7 +565,7 @@ export function RechargePage() {
                 onChange={setRefundContact}
               >
                 <Label>联系方式（选填）</Label>
-                <Input placeholder="手机号 / 微信 / 邮箱" />
+                <Input placeholder="微信 / 邮箱" />
               </TextField>
             </Modal.Body>
             <Modal.Footer>

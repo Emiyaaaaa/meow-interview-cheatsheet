@@ -31,9 +31,6 @@ interface AuthContextValue {
   refreshUser: () => Promise<AccountUser | null>;
   setRemainingSeconds: (seconds: number) => void;
   setUser: (user: AccountUser | null) => void;
-  bindPhoneOpen: boolean;
-  requestPhoneBind: () => Promise<boolean>;
-  completePhoneBind: (user: AccountUser) => void;
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
@@ -44,41 +41,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [loginError, setLoginError] = useState<string | null>(null);
   const [loginQrImage, setLoginQrImage] = useState<string | null>(null);
   const [user, setUser] = useState<AccountUser | null>(null);
-  const [bindPhoneOpen, setBindPhoneOpen] = useState(false);
   const loginGeneration = useRef(0);
-  const bindWaiters = useRef<Array<(ok: boolean) => void>>([]);
-
-  const settlePhoneBind = useCallback((ok: boolean) => {
-    setBindPhoneOpen(false);
-    const waiters = bindWaiters.current.splice(0);
-    for (const waiter of waiters) waiter(ok);
-  }, []);
-
-  const requestPhoneBind = useCallback(() => {
-    if (user?.phone) return Promise.resolve(true);
-    return new Promise<boolean>((resolve) => {
-      bindWaiters.current.push(resolve);
-      setBindPhoneOpen(true);
-    });
-  }, [user?.phone]);
-
-  const completePhoneBind = useCallback(
-    (next: AccountUser) => {
-      setUser(next);
-      settlePhoneBind(true);
-    },
-    [settlePhoneBind],
-  );
-
-  useEffect(() => {
-    if (user && !user.phone) {
-      setBindPhoneOpen(true);
-      return;
-    }
-    if (user?.phone) {
-      settlePhoneBind(true);
-    }
-  }, [user, settlePhoneBind]);
 
   const refreshUser = useCallback(async () => {
     try {
@@ -149,10 +112,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const logout = useCallback(async () => {
     loginGeneration.current += 1;
     setIsLoggingIn(false);
-    settlePhoneBind(false);
     await logoutAccount();
     setUser(null);
-  }, [settlePhoneBind]);
+  }, []);
 
   const setRemainingSeconds = useCallback((seconds: number) => {
     setUser((current) =>
@@ -180,14 +142,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       refreshUser,
       setRemainingSeconds,
       setUser,
-      bindPhoneOpen,
-      requestPhoneBind,
-      completePhoneBind,
     }),
     [
-      bindPhoneOpen,
       cancelLogin,
-      completePhoneBind,
       isLoggingIn,
       isReady,
       login,
@@ -195,7 +152,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       loginQrImage,
       logout,
       refreshUser,
-      requestPhoneBind,
       setRemainingSeconds,
       user,
     ],

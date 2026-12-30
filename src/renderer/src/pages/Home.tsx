@@ -15,15 +15,10 @@ import {
   User,
 } from "lucide-react";
 import { useAppName } from "../appName";
-import { PhoneLoginForm } from "../components/PhoneLoginForm";
 import { UpdateEntry } from "../components/UpdateEntry";
 import { useAuth } from "../context/AuthContext";
 import { useInterview } from "../context/InterviewContext";
-import {
-  accountDisplayName,
-  fetchWechatQrLoginEnabled,
-  prefetchPlans,
-} from "../services/account";
+import { accountDisplayName, prefetchPlans } from "../services/account";
 import { ContactPage } from "./Contact";
 import { InterviewPreparePage } from "./InterviewPrepare";
 import { InterviewRecordsPage } from "./InterviewRecords";
@@ -54,7 +49,6 @@ export function HomePage() {
   } = useAuth();
   const [page, setPage] = useState<Page>("prepare");
   const [loginOpen, setLoginOpen] = useState(false);
-  const [wechatQrEnabled, setWechatQrEnabled] = useState<boolean | null>(null);
   const [logoutOpen, setLogoutOpen] = useState(false);
   const [mockOpen, setMockOpen] = useState(false);
 
@@ -72,25 +66,7 @@ export function HomePage() {
   }, [user]);
 
   useEffect(() => {
-    if (!loginOpen) {
-      setWechatQrEnabled(null);
-      return;
-    }
-    let cancelled = false;
-    void fetchWechatQrLoginEnabled()
-      .then((enabled) => {
-        if (cancelled) return;
-        setWechatQrEnabled(enabled);
-        if (enabled) void login();
-      })
-      .catch(() => {
-        if (cancelled) return;
-        setWechatQrEnabled(true);
-        void login();
-      });
-    return () => {
-      cancelled = true;
-    };
+    if (loginOpen) void login();
   }, [login, loginOpen]);
 
   function handleLoginOpenChange(open: boolean) {
@@ -281,61 +257,48 @@ export function HomePage() {
 
       <Modal.Backdrop isOpen={loginOpen} onOpenChange={handleLoginOpenChange}>
         <Modal.Container>
-          <Modal.Dialog className="sm:max-w-3xl">
+          <Modal.Dialog className="sm:max-w-sm">
             <Modal.CloseTrigger />
-            <Modal.Body className="mt-6 mb-2">
-              <div className="flex items-stretch gap-8">
-                <div className="flex min-w-0 flex-5 flex-col items-center gap-4">
-                  <p className="text-base font-semibold">微信扫码登录</p>
-                  {wechatQrEnabled === false ? (
-                    <p className="max-w-52 text-center text-sm text-muted">
-                      微信扫码服务维护中，请使用手机号登录
-                    </p>
-                  ) : (
-                  <div className="relative flex size-40 items-center justify-center overflow-hidden rounded-full border border-black/10 bg-white p-1">
-                    {loginQrImage ? (
-                      <img
-                        alt="微信扫码登录"
-                        className={cn(
-                          "size-full rounded-full",
-                          wechatQrEnabled === true &&
-                            !isLoggingIn &&
-                            "blur-sm grayscale",
-                        )}
-                        src={loginQrImage}
-                      />
-                    ) : (
-                      <Spinner size="lg" />
+            <Modal.Body className="mt-6 mb-2 flex flex-col items-center gap-4">
+              <p className="text-base font-semibold">微信扫码登录</p>
+              <div className="relative flex size-40 items-center justify-center overflow-hidden rounded-full border border-black/10 bg-white p-1">
+                {loginQrImage ? (
+                  <img
+                    alt="微信扫码登录"
+                    className={cn(
+                      "size-full rounded-full",
+                      !isLoggingIn && "blur-sm grayscale",
                     )}
-                    {wechatQrEnabled === true && !isLoggingIn ? (
-                      <div
-                        className={cn(
-                          "absolute inset-0 flex items-center justify-center",
-                          loginQrImage && "bg-black/35",
-                        )}
-                      >
-                        <Button
-                          aria-label="刷新二维码"
-                          isIconOnly
-                          className="bg-brand text-white"
-                          onPress={() => void login()}
-                        >
-                          <RefreshCw className="size-5" />
-                        </Button>
-                      </div>
-                    ) : null}
+                    src={loginQrImage}
+                  />
+                ) : (
+                  <Spinner size="lg" />
+                )}
+                {!isLoggingIn ? (
+                  <div
+                    className={cn(
+                      "absolute inset-0 flex items-center justify-center",
+                      loginQrImage && "bg-black/35",
+                    )}
+                  >
+                    <Button
+                      aria-label="刷新二维码"
+                      isIconOnly
+                      className="bg-brand text-white"
+                      onPress={() => void login()}
+                    >
+                      <RefreshCw className="size-5" />
+                    </Button>
                   </div>
-                  )}
-                  {wechatQrEnabled !== false && loginError ? (
-                    <p className="text-center text-sm text-red-600">
-                      {loginError}
-                    </p>
-                  ) : null}
-                </div>
-                <div className="min-w-0 flex-[6] border-l border-black/8 pl-8">
-                  <PhoneLoginForm active={loginOpen} />
-                </div>
+                ) : null}
               </div>
+              {loginError ? (
+                <p className="text-center text-sm text-red-600">{loginError}</p>
+              ) : (
+                <p className="max-w-52 text-center text-sm text-muted">
+                  请使用微信扫码，在小程序中确认登录
+                </p>
+              )}
             </Modal.Body>
           </Modal.Dialog>
         </Modal.Container>

@@ -6,12 +6,7 @@ import {
   setSessionToken,
 } from "../../../shared/session";
 
-export function accountDisplayName(user: {
-  nickname: string | null;
-  phone: string | null;
-}) {
-  const phone = user.phone?.replace(/\D/g, "") ?? "";
-  if (phone.length >= 4) return `手机号${phone.slice(-4)}用户`;
+export function accountDisplayName(user: { nickname: string | null }) {
   return user.nickname?.trim() || "微信用户";
 }
 
@@ -19,13 +14,10 @@ export interface AccountUser {
   id: string;
   nickname: string | null;
   avatar_url: string | null;
-  phone: string | null;
   wechat_bound: boolean;
   remaining_seconds: number;
   trial_claimed: boolean;
 }
-
-export type PaymentChannel = "mp_qr" | "epay";
 
 export interface RechargePlan {
   id: string;
@@ -96,11 +88,6 @@ function readErrorMessage(data: unknown, status: number) {
 }
 
 /** 返回一张 scene 带登录票据的小程序码，用户用微信扫码后在小程序里确认登录。 */
-export async function fetchWechatQrLoginEnabled() {
-  const result = await request<{ wechat_qr_login: boolean }>("/auth/login-options");
-  return result.wechat_qr_login !== false;
-}
-
 export async function startWechatLogin() {
   return request<{ state2: string; qr_image: string; expires_in: number }>(
     "/auth/start",
@@ -170,63 +157,6 @@ export async function claimTrial() {
     body: "{}",
   });
   return result.user;
-}
-
-export async function fetchPaymentChannel() {
-  const result = await request<{ payment_channel: PaymentChannel }>(
-    "/config/payment-channel",
-  );
-  return result.payment_channel === "epay" ? "epay" : "mp_qr";
-}
-
-export async function sendPhoneLoginCode(phone: string) {
-  return request<{ ok: boolean; retry_after: number }>("/auth/phone/login/code", {
-    method: "POST",
-    body: JSON.stringify({ phone }),
-  });
-}
-
-export async function loginWithPhone(phone: string, code: string) {
-  return request<{ token: string; user: AccountUser }>("/auth/phone/login", {
-    method: "POST",
-    body: JSON.stringify({ phone, code }),
-  });
-}
-
-export async function sendPhoneCode(phone: string) {
-  return request<{ ok: boolean; retry_after: number }>("/auth/phone/code", {
-    method: "POST",
-    body: JSON.stringify({ phone }),
-  });
-}
-
-export async function bindPhone(phone: string, code: string) {
-  const result = await request<{ user: AccountUser }>("/auth/phone/bind", {
-    method: "POST",
-    body: JSON.stringify({ phone, code }),
-  });
-  return result.user;
-}
-
-export async function createEpayOrder(planId: string) {
-  return request<{
-    id: string;
-    out_trade_no: string;
-    status: string;
-    checkout_url: string;
-    amount_total: number;
-    minutes: number;
-  }>("/orders/epay", {
-    method: "POST",
-    body: JSON.stringify({ plan_id: planId }),
-  });
-}
-
-export async function fetchOrder(orderId: string) {
-  const result = await request<{ order: { id: string; status: string } }>(
-    `/orders/${encodeURIComponent(orderId)}`,
-  );
-  return result.order;
 }
 
 /** 购买入口的小程序码，桌面端只做引导，实际支付在小程序内完成。 */
