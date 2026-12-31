@@ -37,7 +37,9 @@ async function main() {
   for (const item of items) {
     const key = String(item?.key || "");
     if (!key) continue;
-    if (versionOf(key) === latest) continue;
+    const version = versionOf(key);
+    // 只清理旧版本的安装包目录，保留 version.json 等非版本目录对象
+    if (!version || version === latest) continue;
     toDelete.push(key);
   }
 

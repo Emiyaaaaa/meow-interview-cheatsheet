@@ -1,4 +1,5 @@
 import { Toast } from "@heroui/react";
+import { ForceUpdateDialog } from "./components/ForceUpdateDialog";
 import { AuthProvider } from "./context/AuthContext";
 import { InterviewProvider, useInterview } from "./context/InterviewContext";
 import { isMockInterviewWindow } from "./mockInterviewWindow";
@@ -36,6 +37,7 @@ function AppView() {
   return (
     <>
       {isStarted ? <InterviewPage /> : <HomePage />}
+      <ForceUpdateDialog />
     </>
   );
 }

@@ -1,12 +1,9 @@
-import { ASR_PROVIDER, type AsrStartOptions } from "../../../../shared/asr";
+import type { AsrStartOptions } from "../../../../shared/asr";
 import { AI_SERVICE_URL } from "../config";
-import { ArkAsrSession } from "./arkAsr";
 import { FunAsrSession } from "./funAsr";
 import { ASR_CHECK_TIMEOUT_MS, type AsrSession, type AsrSessionCallbacks } from "./types";
 
 export {
-  ASR_MODEL,
-  ASR_PROVIDER,
   ASR_SAMPLE_RATE,
   FUNASR_MODEL,
 } from "../../../../shared/asr";
@@ -21,10 +18,7 @@ export class AsrClient {
   private session: AsrSession;
 
   constructor(callbacks: AsrSessionCallbacks) {
-    this.session =
-      ASR_PROVIDER === "ark"
-        ? new ArkAsrSession(callbacks)
-        : new FunAsrSession(callbacks);
+    this.session = new FunAsrSession(callbacks);
   }
 
   get isReady() {

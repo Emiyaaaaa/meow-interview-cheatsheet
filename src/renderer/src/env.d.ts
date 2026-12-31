@@ -107,9 +107,11 @@ interface UpdateInfo {
   alreadyDownloaded: boolean;
   currentVersion: string;
   fileName: string;
+  forceUpdate: boolean;
   githubUrl: string;
   hasUpdate: boolean;
   latestVersion: string;
+  minVersion: string;
   platform: "mac-arm64" | "mac-x64" | "windows";
   preferredSource: "qiniu" | "github";
   qiniuUrl: string;

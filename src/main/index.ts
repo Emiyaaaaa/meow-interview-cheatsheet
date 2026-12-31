@@ -483,6 +483,31 @@ function applyAsciiUserAgent() {
   session.defaultSession.setUserAgent(next);
 }
 
+/**
+ * 渲染进程的浏览器 WebSocket 不能自定义请求头，而阿里云百炼要求在握手阶段
+ * 携带 Authorization: Bearer <临时 API Key>。渲染进程把一次性 Key 放在
+ * __asr_token 查询参数中，由主进程在握手发出前转成标准 Authorization 头。
+ */
+function configureAsrAuthHeaders() {
+  // 注意：URL 模式里的 *:// 只匹配 http/https，不匹配 wss://，必须显式写出 wss。
+  session.defaultSession.webRequest.onBeforeSendHeaders(
+    { urls: ["wss://*.maas.aliyuncs.com/*", "*://*.maas.aliyuncs.com/*"] },
+    (details, callback) => {
+      if (details.resourceType === "webSocket") {
+        try {
+          const token = new URL(details.url).searchParams.get("__asr_token");
+          if (token) {
+            details.requestHeaders.Authorization = `Bearer ${token}`;
+          }
+        } catch {
+          // 忽略非法 URL，按原样发送
+        }
+      }
+      callback({ requestHeaders: details.requestHeaders });
+    },
+  );
+}
+
 function getAppIconPath() {
   return app.isPackaged
     ? join(process.resourcesPath, "icon.png")
@@ -552,6 +577,7 @@ if (!gotSingleInstanceLock) {
 
   app.whenReady().then(() => {
     applyAsciiUserAgent();
+    configureAsrAuthHeaders();
     if (process.platform === "darwin" && !app.isPackaged) {
       app.dock?.setIcon(getAppIconPath());
     }

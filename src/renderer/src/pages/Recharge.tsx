@@ -22,6 +22,7 @@ import { useAuth } from "../context/AuthContext";
 import {
   applyRefund,
   claimTrial,
+  fetchOrder,
   fetchOrders,
   fetchPurchaseQrcode,
   getCachedPlans,
@@ -32,6 +33,10 @@ import {
 } from "../services/account";
 
 const HISTORY_STATUSES = new Set(["paid", "refund_pending", "refunded"]);
+/** 关闭购买引导后，对近 3 分钟内的 pending 订单做客户端兜底查单。 */
+const PENDING_RECONCILE_WINDOW_MS = 3 * 60 * 1000;
+/** 若 2 分钟后仍未到账，再主动查一次，覆盖微信发货推送丢失。 */
+const DELAYED_RECONCILE_MS = 2 * 60 * 1000;
 
 /** 原价保留 1 位小数；折扣 = price/regular，向下取整到 2 位小数后换算为「折」。整十（如 50）显示为 5 折。 */
 function formatDiscountLabel(price: number, regular: number): string {
@@ -115,6 +120,19 @@ export function RechargePage() {
   const refundModal = useOverlayState();
   const purchaseModal = useOverlayState();
   const purchaseLockRef = useRef(false);
+  const activeRef = useRef(true);
+  const delayedCheckTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    activeRef.current = true;
+    return () => {
+      activeRef.current = false;
+      if (delayedCheckTimer.current) {
+        clearTimeout(delayedCheckTimer.current);
+        delayedCheckTimer.current = null;
+      }
+    };
+  }, []);
 
   const historyOrders = orders.filter((order) =>
     HISTORY_STATUSES.has(order.status),
@@ -181,12 +199,52 @@ export function RechargePage() {
     }
   }
 
-  /** 支付发生在手机上，桌面端只能在用户关掉引导后主动同步一次余额。 */
+  /** 单笔查单会触发服务端向微信核对并补发货，作为推送丢失时的客户端兜底。 */
+  async function reconcilePendingOrders(notifyOnPaid = false) {
+    if (!user) return;
+    try {
+      const orders = await fetchOrders();
+      if (!activeRef.current) return;
+      const cutoff = Date.now() - PENDING_RECONCILE_WINDOW_MS;
+      const pending = orders.filter(
+        (order) =>
+          order.status === "pending" && Date.parse(order.created_at) >= cutoff,
+      );
+      if (pending.length === 0) return;
+      let paid = false;
+      for (const order of pending) {
+        try {
+          const latest = await fetchOrder(order.id);
+          if (latest.status === "paid") paid = true;
+        } catch {
+          // 单笔失败不影响其余订单
+        }
+      }
+      if (!activeRef.current || !paid) return;
+      await refreshUser();
+      setOrders(await fetchOrders());
+      if (notifyOnPaid) toast.success("时长已到账", { description: "支付已确认" });
+    } catch {
+      /* 兜底查单失败不打扰用户 */
+    }
+  }
+
+  function scheduleDelayedReconcile() {
+    if (delayedCheckTimer.current) clearTimeout(delayedCheckTimer.current);
+    delayedCheckTimer.current = setTimeout(() => {
+      delayedCheckTimer.current = null;
+      void reconcilePendingOrders(true);
+    }, DELAYED_RECONCILE_MS);
+  }
+
+  /** 支付发生在手机上，桌面端在关掉引导后立即同步，并在 2 分钟后兜底查单。 */
   function handlePurchaseOpenChange(open: boolean) {
     purchaseModal.setOpen(open);
     if (!open && user) {
       void refreshUser();
       void reloadOrders();
+      void reconcilePendingOrders();
+      scheduleDelayedReconcile();
     }
   }
 

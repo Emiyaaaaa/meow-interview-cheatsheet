@@ -41,7 +41,6 @@ export function HomePage() {
     user,
     remainingSeconds,
     isLoggingIn,
-    loginError,
     loginQrImage,
     login,
     cancelLogin,
@@ -292,13 +291,6 @@ export function HomePage() {
                   </div>
                 ) : null}
               </div>
-              {loginError ? (
-                <p className="text-center text-sm text-red-600">{loginError}</p>
-              ) : (
-                <p className="max-w-52 text-center text-sm text-muted">
-                  请使用微信扫码，在小程序中确认登录
-                </p>
-              )}
             </Modal.Body>
           </Modal.Dialog>
         </Modal.Container>

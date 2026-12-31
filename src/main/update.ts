@@ -15,26 +15,17 @@ import { join, resolve } from "node:path";
 import {
   compareVersions,
   currentUpdatePlatform,
-  GITHUB_RELEASE_API,
   githubUpdateUrl,
   IDLE_UPDATE_STATE,
   normalizeUpdateVersion,
   qiniuUpdateUrl,
   UPDATE_PLATFORMS,
+  VERSION_MANIFEST_URL,
   type UpdateDownloadSource,
   type UpdateInfo,
   type UpdateState,
+  type VersionManifest,
 } from "../shared/update";
-
-type GitHubReleaseAsset = {
-  browser_download_url?: string;
-  name?: string;
-};
-
-type GitHubRelease = {
-  assets?: GitHubReleaseAsset[];
-  tag_name?: string;
-};
 
 let cachedInfo: UpdateInfo | null = null;
 let downloadedPath = "";
@@ -368,9 +359,7 @@ export function configureUpdateHandlers(
 
     const [source, response] = await Promise.all([
       detectDownloadSource(),
-      net.fetch(GITHUB_RELEASE_API, {
-        headers: { Accept: "application/vnd.github+json" },
-      }),
+      net.fetch(VERSION_MANIFEST_URL, { cache: "no-store" }),
     ]);
 
     if (!response.ok) {
@@ -382,9 +371,10 @@ export function configureUpdateHandlers(
       throw new Error(`无法获取最新版本（HTTP ${response.status}）`);
     }
 
-    const data = (await response.json()) as GitHubRelease;
-    const latestVersion = normalizeUpdateVersion(data.tag_name || "");
-    if (!latestVersion) {
+    let manifest: VersionManifest;
+    try {
+      manifest = (await response.json()) as VersionManifest;
+    } catch {
       emit({
         ...IDLE_UPDATE_STATE,
         message: "最新版本信息无效",
@@ -393,41 +383,46 @@ export function configureUpdateHandlers(
       throw new Error("最新版本信息无效");
     }
 
-    const assets = Array.isArray(data.assets) ? data.assets : [];
-    let fileName = "";
-    let githubUrl = "";
-    for (const asset of assets) {
-      const name = String(asset?.name || "");
-      if (!UPDATE_PLATFORMS[platform].match.test(name)) continue;
-      fileName = name;
-      githubUrl = String(asset?.browser_download_url || "");
-      break;
+    const latestVersion = normalizeUpdateVersion(manifest?.version || "");
+    if (!latestVersion) {
+      emit({
+        ...IDLE_UPDATE_STATE,
+        message: "最新版本信息无效",
+        status: "error",
+      });
+      throw new Error("最新版本信息无效");
     }
+    const minVersion = normalizeUpdateVersion(manifest?.minVersion || "");
 
-    if (!fileName) fileName = UPDATE_PLATFORMS[platform].file(latestVersion);
-    if (!githubUrl) githubUrl = githubUpdateUrl(platform, latestVersion);
+    const fileName = UPDATE_PLATFORMS[platform].file(latestVersion);
+    const githubUrl = githubUpdateUrl(platform, latestVersion);
+    const qiniuUrl = qiniuUpdateUrl(platform, latestVersion, fileName);
 
     const currentVersion = app.getVersion();
-    const hasUpdate = compareVersions(latestVersion, currentVersion) > 0;
-    const localFileName = UPDATE_PLATFORMS[platform].file(latestVersion);
+    const forceUpdate = Boolean(minVersion) &&
+      compareVersions(currentVersion, minVersion) < 0;
+    const hasUpdate =
+      forceUpdate || compareVersions(latestVersion, currentVersion) > 0;
     const ready = hasUpdate
-      ? await readyInstaller(localFileName, latestVersion)
+      ? await readyInstaller(fileName, latestVersion)
       : null;
     const info: UpdateInfo = {
       alreadyDownloaded: Boolean(ready),
       currentVersion,
       fileName,
+      forceUpdate,
       githubUrl,
       hasUpdate,
       latestVersion,
+      minVersion,
       platform,
       preferredSource: source,
-      qiniuUrl: qiniuUpdateUrl(platform, latestVersion, fileName),
+      qiniuUrl,
     };
     cachedInfo = info;
     if (ready) {
       emitReadyDownload(emit, ready.path, ready.size);
-      await pruneUpdateDir(localFileName);
+      await pruneUpdateDir(fileName);
       return info;
     }
     downloadedPath = "";

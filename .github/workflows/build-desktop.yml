@@ -237,6 +237,30 @@ jobs:
           cp "${packages[@]}" "desktop/v${VERSION}/"
           ls -la "desktop/v${VERSION}"
 
+          MIN_VERSION=$(node -p "String(require('./version-policy.json').minVersion || '').trim().replace(/^v/i, '')")
+          if [[ -z "${MIN_VERSION}" ]]; then
+            echo "version-policy.json 缺少 minVersion"
+            exit 1
+          fi
+          node -e '
+            const parse = (v) => v.split(".").map((p) => parseInt(p, 10) || 0);
+            const cmp = (a, b) => {
+              const l = parse(a), r = parse(b);
+              for (let i = 0; i < Math.max(l.length, r.length); i++) {
+                const d = (l[i] ?? 0) - (r[i] ?? 0);
+                if (d !== 0) return d;
+              }
+              return 0;
+            };
+            const version = process.argv[1], min = process.argv[2];
+            if (cmp(min, version) > 0) {
+              console.error(`minVersion ${min} 不能高于当前版本 ${version}`);
+              process.exit(1);
+            }
+          ' "${VERSION}" "${MIN_VERSION}"
+          printf '{\n  "version": "%s",\n  "minVersion": "%s"\n}\n' "${VERSION}" "${MIN_VERSION}" > desktop/version.json
+          cat desktop/version.json
+
       - name: Upload packages to Qiniu Kodo
         if: steps.prepare.outputs.skip != 'true'
         uses: qiniu/upload-action@e36edd33ba93d5b1b62d2fcb3cc8d414f7812aff
@@ -246,6 +270,16 @@ jobs:
           bucket: ${{ secrets.QINIU_BUCKET }}
           overwrite: true
           artifacts: desktop/v${{ needs.detect.outputs.version }}/*
+
+      - name: Upload version manifest to Qiniu Kodo
+        if: steps.prepare.outputs.skip != 'true'
+        uses: qiniu/upload-action@e36edd33ba93d5b1b62d2fcb3cc8d414f7812aff
+        with:
+          access_key: ${{ secrets.QINIU_ACCESS_KEY }}
+          secret_key: ${{ secrets.QINIU_SECRET_KEY }}
+          bucket: ${{ secrets.QINIU_BUCKET }}
+          overwrite: true
+          artifacts: desktop/version.json
 
       - name: Check out cleanup script
         if: steps.prepare.outputs.skip != 'true' && needs.detect.outputs.should_release == 'true'

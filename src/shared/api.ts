@@ -8,17 +8,11 @@ export const SERVICE_URL = trimUrl(
   "http://localhost:3000",
 );
 
-/** ASR、Chat、文件上传；未配置时回退到账号服务地址 */
+/** ASR 临时凭证签发、Chat、文件上传；未配置时回退到账号服务地址 */
 export const AI_SERVICE_URL = trimUrl(
   import.meta.env.VITE_AI_SERVICE_URL,
   SERVICE_URL,
 );
-
-export const AI_SERVICE_WS_URL = AI_SERVICE_URL.replace(/^http/i, "ws");
-
-export const ARKASR_WS_URL = `${AI_SERVICE_WS_URL}/ark-openspeech/api/v3/sauc/bigmodel_async`;
-
-export const FUNASR_WS_URL = `${AI_SERVICE_WS_URL}/qwen-asr/api-ws/v1/inference`;
 
 export const FILES_URL = `${AI_SERVICE_URL}/ark/api/v3/files`;
 

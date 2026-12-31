@@ -2,19 +2,26 @@ export const UPDATE_REPO = "Emiyaaaaa/meow-interview-cheatsheet";
 export const UPDATE_APP = "meow-interview-cheatsheet";
 export const QINIU_CDN = "https://cdn.emiya.com.cn";
 export const QINIU_PREFIX = "desktop";
-export const GITHUB_RELEASE_API = `https://api.github.com/repos/${UPDATE_REPO}/releases/latest`;
+export const VERSION_MANIFEST_URL = `${QINIU_CDN}/${QINIU_PREFIX}/version.json`;
 
 export type UpdatePlatformId = "mac-arm64" | "mac-x64" | "windows";
 
 export type UpdateDownloadSource = "qiniu" | "github";
 
+export type VersionManifest = {
+  minVersion?: string;
+  version?: string;
+};
+
 export type UpdateInfo = {
   alreadyDownloaded: boolean;
   currentVersion: string;
   fileName: string;
+  forceUpdate: boolean;
   githubUrl: string;
   hasUpdate: boolean;
   latestVersion: string;
+  minVersion: string;
   platform: UpdatePlatformId;
   preferredSource: UpdateDownloadSource;
   qiniuUrl: string;

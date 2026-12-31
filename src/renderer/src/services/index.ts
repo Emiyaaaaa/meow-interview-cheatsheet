@@ -1,6 +1,5 @@
 export {
   AsrClient,
-  ASR_MODEL,
   ASR_SAMPLE_RATE,
   FUNASR_MODEL,
   checkAsrConnection,
@@ -38,8 +37,6 @@ export {
 } from "./account";
 export {
   AI_SERVICE_URL,
-  ARKASR_WS_URL,
-  FUNASR_WS_URL,
   CHAT_BASE_URL,
   DEFAULT_CHAT_MODEL,
   FILES_URL,

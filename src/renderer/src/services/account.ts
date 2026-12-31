@@ -184,6 +184,14 @@ export async function fetchOrders() {
   return result.orders;
 }
 
+/** 单笔查单会顺带向微信核对支付结果并补发货，用于客户端兜底。 */
+export async function fetchOrder(orderId: string) {
+  const result = await request<{ order: { id: string; status: string } }>(
+    `/orders/${encodeURIComponent(orderId)}`,
+  );
+  return result.order;
+}
+
 export async function redeemActivationCode(code: string) {
   const result = await request<{ order: AccountOrder; user: AccountUser }>(
     "/activation-codes/redeem",

@@ -1,5 +1,5 @@
-import { FUNASR_WS_URL } from "../../../../shared/api";
-import { withAuthQuery } from "../../../../shared/session";
+import { AI_SERVICE_URL } from "../../../../shared/api";
+import { authHeaders } from "../../../../shared/session";
 import { ASR_SAMPLE_RATE, FUNASR_MODEL, type AsrStartOptions } from "../../../../shared/asr";
 import {
   ASR_CHECK_TIMEOUT_MS,
@@ -94,6 +94,41 @@ function createTaskId() {
   return crypto.randomUUID().replace(/-/g, "").slice(0, 32);
 }
 
+type AsrCredential = {
+  token: string;
+  ws_url: string;
+};
+
+/** 由后端校验登录态与余额后签发阿里云百炼临时 API Key。 */
+async function fetchAsrCredential(): Promise<AsrCredential> {
+  const response = await fetch(`${AI_SERVICE_URL}/auth/asr-token`, {
+    method: "POST",
+    headers: authHeaders(),
+  });
+  const text = await response.text();
+  let data: unknown = null;
+  if (text) {
+    try {
+      data = JSON.parse(text) as unknown;
+    } catch {
+      throw new Error("语音识别服务返回了无法解析的内容");
+    }
+  }
+  if (!response.ok) {
+    const error = data as { error?: { message?: string } | string } | null;
+    const message =
+      typeof error?.error === "string"
+        ? error.error
+        : error?.error?.message || "获取语音识别凭证失败";
+    throw new Error(message);
+  }
+  const payload = data as Partial<AsrCredential> | null;
+  if (!payload?.token || !payload.ws_url) {
+    throw new Error("语音识别凭证无效");
+  }
+  return { token: payload.token, ws_url: payload.ws_url };
+}
+
 function buildRunTaskPayload(taskId: string, options?: AsrStartOptions) {
   const parameters: Record<string, unknown> = {
     format: "pcm",
@@ -160,8 +195,8 @@ export class FunAsrSession implements AsrSession {
     return this.socket !== null;
   }
 
-  start(options?: AsrStartOptions) {
-    if (this.socket) return Promise.resolve();
+  async start(options?: AsrStartOptions) {
+    if (this.socket) return;
 
     this.clearCloseTimer();
     this.clearStartTimeout();
@@ -171,11 +206,26 @@ export class FunAsrSession implements AsrSession {
     this.pendingPcm = new Uint8Array(0);
     this.taskId = createTaskId();
 
+    let credential: AsrCredential;
+    try {
+      credential = await fetchAsrCredential();
+    } catch (error) {
+      const message =
+        error instanceof Error ? error.message : "获取语音识别凭证失败";
+      this.callbacks.onError(message);
+      throw error;
+    }
+    // 等待凭证期间可能被关闭
+    if (this.userStopping) return;
+
+    const wsUrl = new URL(credential.ws_url);
+    wsUrl.searchParams.set("__asr_token", credential.token);
+
     return new Promise<void>((resolve, reject) => {
       this.startResolve = resolve;
       this.startReject = reject;
 
-      const socket = new WebSocket(withAuthQuery(FUNASR_WS_URL));
+      const socket = new WebSocket(wsUrl.toString());
       socket.binaryType = "arraybuffer";
       this.socket = socket;
 

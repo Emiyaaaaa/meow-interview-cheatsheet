@@ -10,7 +10,7 @@ function formatVersion(version: string) {
   return value.startsWith("V") || value.startsWith("v") ? value : `V${value}`;
 }
 
-function ManualDownloadLinks({
+export function ManualDownloadLinks({
   githubUrl,
   qiniuUrl,
 }: {
@@ -111,7 +111,7 @@ export function UpdateEntry() {
     return () => window.clearTimeout(timer);
   }, [awaitingProgress, paused, state.received, state.status]);
 
-  if (!info?.hasUpdate) return null;
+  if (!info?.hasUpdate || info.forceUpdate) return null;
 
   const versionLabel = formatVersion(info.latestVersion);
   const unknownSize = state.total <= 0 && state.received > 0;
