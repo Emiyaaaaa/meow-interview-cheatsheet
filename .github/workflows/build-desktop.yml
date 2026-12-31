@@ -206,6 +206,9 @@ jobs:
     if: needs.detect.outputs.should_build == 'true'
     runs-on: ubuntu-latest
     steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
       - name: Download all artifacts
         uses: actions/download-artifact@v4
         with:
@@ -280,10 +283,6 @@ jobs:
           bucket: ${{ secrets.QINIU_BUCKET }}
           overwrite: true
           artifacts: desktop/version.json
-
-      - name: Check out cleanup script
-        if: steps.prepare.outputs.skip != 'true' && needs.detect.outputs.should_release == 'true'
-        uses: actions/checkout@v4
 
       - name: Keep only the latest Qiniu installers
         if: steps.prepare.outputs.skip != 'true' && needs.detect.outputs.should_release == 'true'
